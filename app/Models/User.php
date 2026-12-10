@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\Permission;
+use App\Enums\Role;
+
 final class User extends BaseModel
 {
     public const COLORS = ['#FF5B3A', '#7B5CFF', '#D4F53C', '#5CE1E6', '#FF8FC7', '#FFB938'];
@@ -19,6 +22,8 @@ final class User extends BaseModel
     private ?string $avatarPath = null;
     private bool $verified = false;
     private ?int $pinnedPostId = null;
+    private Role $role = Role::User;
+    private bool $suspended = false;
 
     public static function fromRow(array $row): static
     {
@@ -35,6 +40,8 @@ final class User extends BaseModel
         $user->avatarPath = $row['avatar_path'];
         $user->verified = (bool) $row['verified'];
         $user->pinnedPostId = $row['pinned_post_id'] === null ? null : (int) $row['pinned_post_id'];
+        $user->role = Role::tryFrom((string) ($row['role'] ?? '')) ?? Role::User;
+        $user->suspended = (bool) ($row['suspended'] ?? false);
         $user->createdAt = self::toMillis($row['created_at']);
         return $user;
     }
@@ -42,6 +49,11 @@ final class User extends BaseModel
     public function verifyPassword(string $password): bool
     {
         return password_verify($password, $this->passwordHash);
+    }
+
+    public function can(Permission $permission): bool
+    {
+        return !$this->suspended && $this->role->can($permission);
     }
 
     public function isSameAs(?User $other): bool
@@ -63,6 +75,8 @@ final class User extends BaseModel
             'avatar' => $this->avatarPath,
             'verified' => $this->verified,
             'pinned' => self::idOrNull($this->pinnedPostId),
+            'role' => $this->role->value,
+            'suspended' => $this->suspended,
             'joined' => $this->createdAt,
         ];
     }
@@ -85,6 +99,16 @@ final class User extends BaseModel
     public function getAvatarPath(): ?string
     {
         return $this->avatarPath;
+    }
+
+    public function getRole(): Role
+    {
+        return $this->role;
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->suspended;
     }
 
     public function getPinnedPostId(): ?int

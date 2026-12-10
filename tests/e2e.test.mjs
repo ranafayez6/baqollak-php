@@ -132,6 +132,52 @@ describe('End-to-end (browser)', { skip }, () => {
     await browser.click('[data-act=theme][data-v=light]');
   });
 
+  it('edits your own post from the post menu', async () => {
+    await browser.viewport(1366, 860);
+    await browser.open(BASE_URL + '#/home');
+    const text = 'Typo postt ' + Date.now();
+    await browser.type('.inline-composer textarea', text);
+    await browser.waitFor(`!document.querySelector('.inline-composer [type=submit]').disabled`);
+    await browser.click('.inline-composer [type=submit]');
+    await browser.waitFor(`[...document.querySelectorAll('.post-text')].some(e => e.textContent === ${JSON.stringify(text)})`);
+    const pid = await browser.eval(`[...document.querySelectorAll('.post')].find(p => p.querySelector('.post-text')?.textContent === ${JSON.stringify(text)}).dataset.pid`);
+    await browser.click(`.post[data-pid="${pid}"] [data-act=postMenu]`);
+    await browser.eval(`[...document.querySelectorAll('.pop-item')].find(b => b.textContent.includes('Edit post')).click()`);
+    await browser.waitFor(`!!document.querySelector('form[data-form=editPost] textarea')`);
+    await browser.eval(`document.querySelector('form[data-form=editPost] textarea').value = ''`);
+    await browser.type('form[data-form=editPost] textarea', text.replace('postt', 'post'));
+    await browser.click('form[data-form=editPost] [type=submit]');
+    await browser.waitFor(`!!document.querySelector('.post[data-pid="${pid}"] .edited-tag') && document.querySelector('.post[data-pid="${pid}"] .post-text').textContent.startsWith('Typo post ')`);
+  });
+
+  it('hides the dashboard from regular users', async () => {
+    await browser.open(BASE_URL + '#/admin');
+    assert.equal(await browser.eval(`!!document.querySelector('.nav-item[href="#/admin"]')`), false);
+    assert.match(await browser.eval(`document.querySelector('#main').textContent`), /don’t have access/);
+  });
+
+  it('opens the admin dashboard and it fits every screen', async () => {
+    await logoutThroughUi();
+    await browser.viewport(1366, 860);
+    await loginThroughForm('baqollak', '123456');
+    for (const vp of VIEWPORTS) {
+      await browser.viewport(vp.width, vp.height, vp.mobile);
+      for (const page of ['#/admin', '#/admin?tab=posts', '#/admin?tab=roles']) {
+        browser.errors.length = 0;
+        await browser.open(BASE_URL + page);
+        await browser.waitFor(`!!document.querySelector('.stat-grid')`);
+        const r = await browser.eval(LAYOUT_PROBE);
+        assert.equal(r.overflow, 0, `${page} scrolls sideways on ${vp.name}`);
+        assert.deepEqual(r.smallInputs, [], `${page} has inputs smaller than 16px on ${vp.name}`);
+        assert.deepEqual(browser.errors.filter(e => !/service ?worker/i.test(e)), [], `${page} JS errors`);
+      }
+    }
+    await browser.viewport(1366, 860);
+    await browser.open(BASE_URL + '#/admin');
+    await browser.waitFor(`!!document.querySelector('[data-role-select]')`);
+    assert.ok(await browser.eval(`document.querySelectorAll('.admin-table tbody tr').length`) >= 6);
+  });
+
   it('signs up, then deletes the account from settings', async () => {
     await logoutThroughUi();
     const handle = uniqueName('ui');

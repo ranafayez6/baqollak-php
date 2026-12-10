@@ -12,9 +12,10 @@ import { bookmarksView } from '../views/bookmarks.js';
 import { profileView } from '../views/profile.js';
 import { postView } from '../views/post.js';
 import { settingsView } from '../views/settings.js';
+import { adminView } from '../views/admin.js';
 
 const GUEST_KEY = 'bk_guest';
-const PRIVATE_PAGES = ['notifications', 'bookmarks', 'settings'];
+const PRIVATE_PAGES = ['notifications', 'bookmarks', 'settings', 'admin'];
 const VIEWS = {
   home: homeView,
   explore: exploreView,
@@ -23,6 +24,7 @@ const VIEWS = {
   u: profileView,
   post: postView,
   settings: settingsView,
+  admin: adminView,
 };
 
 let booted = false;

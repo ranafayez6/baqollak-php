@@ -21,6 +21,7 @@ final class Post extends BaseModel
     private array $likes = [];
     private array $reposts = [];
     private ?Poll $poll = null;
+    private int $editedAt = 0;
 
     public static function fromRow(array $row): static
     {
@@ -35,6 +36,7 @@ final class Post extends BaseModel
         $post->isReply = (bool) $row['is_reply'];
         $post->isQuote = (bool) $row['is_quote'];
         $post->createdAt = self::toMillis($row['created_at']);
+        $post->editedAt = self::toMillis($row['edited_at'] ?? null);
         return $post;
     }
 
@@ -69,6 +71,7 @@ final class Post extends BaseModel
             'replyDeleted' => $this->isReply && $this->replyToId === null,
             'quoteDeleted' => $this->isQuote && $this->quoteOfId === null,
             'createdAt' => $this->createdAt,
+            'editedAt' => $this->editedAt ?: null,
             'likes' => array_map('strval', $this->likes),
             'reposts' => (object) $this->reposts,
             'poll' => $this->poll?->toArray(),
@@ -93,6 +96,11 @@ final class Post extends BaseModel
     public function getAudience(): Audience
     {
         return $this->audience;
+    }
+
+    public function isQuote(): bool
+    {
+        return $this->isQuote;
     }
 
     public function isReply(): bool

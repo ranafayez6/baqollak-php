@@ -5,6 +5,11 @@ import { postCard } from './post-card.js';
 
 export const userExists = handle => !!S.userByHandle(handle);
 
+export const roleBadge = u =>
+  u && (u.role === 'admin' || u.role === 'moderator')
+    ? `<span class="role-badge role-${u.role}" title="${u.role === 'admin' ? 'Administrator' : 'Moderator'}">${u.role === 'admin' ? 'Admin' : 'Mod'}</span>`
+    : '';
+
 export const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
 
 export const pageHeader = (title, sub = '', back = false) =>

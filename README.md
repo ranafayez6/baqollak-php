@@ -24,20 +24,21 @@
 ## Table of contents
 
 1. [Overview](#overview)
-2. [Screenshots](#screenshots)
-3. [Features](#features)
-4. [Tech stack](#tech-stack)
-5. [Architecture](#architecture)
-6. [Project structure](#project-structure)
-7. [Object-oriented design](#object-oriented-design)
-8. [Database](#database)
-9. [REST API](#rest-api)
-10. [Getting started](#getting-started)
-11. [Deploy to Vercel](#deploy-to-vercel)
-12. [Configuration](#configuration)
-13. [Security](#security)
-14. [Testing](#testing)
-15. [Troubleshooting](#troubleshooting)
+2. [Course requirements](#course-requirements)
+3. [Screenshots](#screenshots)
+4. [Features](#features)
+5. [Tech stack](#tech-stack)
+6. [Architecture](#architecture)
+7. [Project structure](#project-structure)
+8. [Object-oriented design](#object-oriented-design)
+9. [Database](#database)
+10. [REST API](#rest-api)
+11. [Getting started](#getting-started)
+12. [Deploy to Vercel](#deploy-to-vercel)
+13. [Configuration](#configuration)
+14. [Security](#security)
+15. [Testing](#testing)
+16. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -48,6 +49,23 @@
 Posts are public by default, but an author can restrict any post to **followers only**. Users can **mute** accounts they don't want to see, **block** accounts from viewing their posts, and **remove** people from their followers. Visitors without an account can browse public posts in read-only mode.
 
 The front end is a responsive **Progressive Web App** written in vanilla JavaScript. It talks to a **REST API written in object-oriented PHP**, which stores everything in **MySQL**. The timeline refreshes automatically every few seconds, so new posts, likes and notifications from other people appear without reloading the page.
+
+---
+
+## Course requirements
+
+How the project covers each item of the *Web Engineering & Development (SW302)* grading sheet. The full write-up is in the project documentation ([docs/Baqollak-Eh-Documentation.pdf](docs/Baqollak-Eh-Documentation.pdf)).
+
+| Criterion | Marks | Where it is implemented |
+|---|---|---|
+| Authentication | 2 | Sign-up, login (username or email), logout, change password — `AuthService`, bcrypt hashes, DB-stored sessions, CSRF tokens, brute-force lock |
+| Authorization & role management | 2 | Three roles (`user`, `moderator`, `admin`) in the `Role` enum, five `Permission`s, permission-guarded routes in `routes.php`, `AuthorizationService`, admin **Dashboard** to change roles, suspend, restore and delete accounts |
+| MVC design pattern | 2 | **Model**: `app/Models` + `app/Repositories` · **View**: `assets/js/views` + `components` · **Controller**: `app/Controllers`, dispatched by the front controller `api/index.php` and `Router` |
+| Singleton design pattern | 2 | `App\Core\Database` — private constructor, `getInstance()`, private `__clone()`, `__wakeup()` throws; one PDO connection per request |
+| CRUD operations | 4 | Posts: create / read / **update (edit post)** / delete · Profiles: create (sign-up) / read / update / delete account · Admin: update roles and status, delete users |
+| Upload files | 1 | Profile photos sent as `multipart/form-data` (`$_FILES`), post images as encoded files — validated with `getimagesizefromstring()` and size limits |
+| Ajax requests | 4 | Every action uses `fetch()` without reloading the page; the timeline refreshes every 6 s with ETag / `304` |
+| User interface (usability) | 3 | Responsive PWA (phone → desktop), light/dark themes, toasts, confirmation dialogs, bottom-sheet menus, keyboard shortcuts, accessible labels |
 
 ---
 
@@ -70,6 +88,20 @@ The front end is a responsive **Progressive Web App** written in vanilla JavaScr
   <tr>
     <td width="50%"><b>Composer with a poll</b><br><img src="docs/screenshots/07-compose-poll.png" alt="Composer with poll"></td>
     <td width="50%"><b>Settings — profile, theme, muted and blocked accounts</b><br><img src="docs/screenshots/08-settings.png" alt="Settings page"></td>
+  </tr>
+</table>
+
+### Admin dashboard — statistics, accounts and roles
+<img src="docs/screenshots/17-admin-users.png" width="900" alt="Admin dashboard">
+
+<table>
+  <tr>
+    <td width="50%"><b>Moderation — latest posts</b><br><img src="docs/screenshots/18-admin-posts.png" alt="Admin posts tab"></td>
+    <td width="50%"><b>Roles and permissions matrix</b><br><img src="docs/screenshots/19-admin-roles.png" alt="Roles tab"></td>
+  </tr>
+  <tr>
+    <td width="50%"><b>Editing a post</b><br><img src="docs/screenshots/15-edit-post.png" alt="Edit post dialog"></td>
+    <td width="50%"><b>Moderator menu on someone else's post</b><br><img src="docs/screenshots/22-moderator-menu.png" alt="Moderator menu"></td>
   </tr>
 </table>
 
@@ -110,6 +142,17 @@ The front end is a responsive **Progressive Web App** written in vanilla JavaScr
 | Block | Blocked users can't see your posts, follow you or interact with you; existing follows are removed both ways |
 | Remove a follower | Remove someone from your followers without blocking them |
 
+### Roles, moderation and editing
+
+| Feature | Details |
+|---|---|
+| **Roles** | Every account is a **User**, **Moderator** or **Admin**. Staff get a badge next to their name. |
+| **Admin dashboard** | `#/admin` — live statistics, every account with its email, role, posts, followers and status, the latest posts, and a roles/permissions matrix |
+| **Moderators** | Open the dashboard, remove any post, suspend and restore regular users |
+| **Admins** | Everything moderators can do, plus change roles and delete accounts |
+| **Suspension** | A suspended account is signed out at once, can't log in, and its posts are hidden until it is restored |
+| **Edit post** | Authors can edit the text of their posts; edited posts show an *edited* label and the edit time |
+
 ### Extra features
 
 - **Live updates** — the app syncs with the server every few seconds and when the tab becomes active
@@ -140,7 +183,7 @@ The front end is a responsive **Progressive Web App** written in vanilla JavaScr
 | API | JSON REST API with a small custom router |
 | Front end | Vanilla JavaScript (ES modules), HTML5, CSS3 — no framework |
 | App shell | Progressive Web App (manifest + service worker) |
-| Auth | PHP sessions, `password_hash` (bcrypt), CSRF tokens |
+| Auth | PHP sessions, `password_hash` (bcrypt), CSRF tokens, role-based access control |
 
 ---
 
@@ -160,10 +203,10 @@ flowchart LR
 ```
 
 1. Every request goes to **`api/index.php`**, which loads the app and hands the request to the **Router**.
-2. The **Router** matches the URL, checks the CSRF token for write requests, and calls a **Controller**.
+2. The **Router** matches the URL, checks the CSRF token for write requests, checks the route's required **permission** (for admin routes), and calls a **Controller**.
 3. **Controllers** read the input and call **Services**.
 4. **Services** hold the business rules — who can see a post, who can follow whom, poll rules, notifications.
-5. **Repositories** are the only classes that write SQL, and they turn database rows into **Models**.
+5. **Repositories** are the only classes that write SQL, and they turn database rows into **Models**. They all share one PDO connection from the **`Database` singleton**.
 6. Every write returns the fresh state, so the UI updates immediately.
 
 ---
@@ -189,7 +232,7 @@ baqollak-php/
 │   ├── Core/                     App, Database, Router, Request, Response, FileResponse,
 │   │                             Session, DbSessionHandler, HttpException, Installer, DemoSeeder
 │   ├── Contracts/                Arrayable, Notifiable (interfaces)
-│   ├── Enums/                    Audience, NotificationType
+│   ├── Enums/                    Audience, NotificationType, Role, Permission
 │   ├── Models/                   BaseModel, User, Post, Poll, PollOption, Notification,
 │   │                             PostInteraction → PostLike, Repost, Bookmark
 │   │                             UserRelation → Follow, Block, Mute
@@ -197,11 +240,13 @@ baqollak-php/
 │   │                             InteractionRepository, RelationRepository,
 │   │                             PollRepository, NotificationRepository, LoginAttemptRepository,
 │   │                             MediaRepository
-│   ├── Services/                 AuthService, PostService, InteractionService, RelationService,
-│   │                             PrivacyService, ProfileService, NotificationService,
-│   │                             UploadService, StateService, LoginThrottle
+│   ├── Services/                 AuthService, AuthorizationService, AdminService, PostService,
+│   │                             InteractionService, RelationService, PrivacyService,
+│   │                             ProfileService, NotificationService, UploadService,
+│   │                             StateService, LoginThrottle
 │   └── Controllers/              BaseController, StateController, AuthController, AccountController,
-│                                 PostController, UserController, NotificationController, MediaController
+│                                 PostController, UserController, NotificationController,
+│                                 MediaController, AdminController
 │
 ├── assets/
 │   ├── css/
@@ -217,7 +262,7 @@ baqollak-php/
 │   │   ├── lib/                  ui.js (helpers), icons.js (SVG icons + logo)
 │   │   ├── components/           shell, post-card, composer, user-row, common
 │   │   ├── views/                auth, home, explore, notifications, bookmarks,
-│   │   │                         profile, post, settings
+│   │   │                         profile, post, settings, admin
 │   │   └── actions/              actions.js (what each button does), events.js (listeners)
 │   ├── images/                   Logo (SVG)
 │   └── icons/                    App icons (PNG) for phones and desktops
@@ -226,8 +271,8 @@ baqollak-php/
 │   └── schema.sql                MySQL schema (13 tables)
 ├── uploads/                      Uploaded images — scripts can't run here
 ├── tests/
-│   ├── api.test.mjs              42 back-end tests (real HTTP requests)
-│   ├── e2e.test.mjs              17 browser tests (5 screen sizes, real clicks)
+│   ├── api.test.mjs              57 back-end tests (real HTTP requests)
+│   ├── e2e.test.mjs              20 browser tests (5 screen sizes, real clicks)
 │   └── helpers/                  API client and headless-browser driver
 └── docs/
     └── screenshots/              Images used in this README
@@ -291,7 +336,8 @@ classDiagram
 | **Inheritance** | `BaseModel` gives every model an `id` and `createdAt`. `PostInteraction` is the parent of `PostLike`, `Repost` and `Bookmark`; `UserRelation` is the parent of `Follow`, `Block` and `Mute`. `BaseRepository` and `BaseController` share common logic. |
 | **Polymorphism** | One `InteractionRepository` works with any `PostInteraction` subclass, and one `RelationRepository` with any `UserRelation` subclass — each subclass supplies its own `table()`. `notificationType()` returns a different notification per class (likes notify, bookmarks don't). |
 | **Abstraction** | Abstract classes (`BaseModel`, `PostInteraction`, `UserRelation`, `BaseRepository`, `BaseController`) and interfaces (`Arrayable`, `Notifiable`) define what each part must do. |
-| **Enums** | `Audience` and `NotificationType` are PHP 8.1 backed enums with behaviour (`label()`, `message()`). |
+| **Enums** | `Audience`, `NotificationType`, `Role` and `Permission` are PHP 8.1 backed enums with behaviour (`label()`, `message()`, `permissions()`, `can()`). |
+| **Singleton** | `Database` has a private constructor, a static `getInstance()`, a private `__clone()` and a `__wakeup()` that throws, so the whole request shares exactly one PDO connection. |
 
 ---
 
@@ -321,14 +367,14 @@ erDiagram
 
 | Table | Purpose | Key constraints |
 |---|---|---|
-| `users` | Accounts and profiles | unique `username`, unique `email` |
-| `posts` | Posts, replies and quotes | `reply_to_id` / `quote_of_id` → `ON DELETE SET NULL` |
+| `users` | Accounts, profiles, `role` (`user` / `moderator` / `admin`) and `suspended` flag | unique `username`, unique `email` |
+| `posts` | Posts, replies and quotes, with `edited_at` | `reply_to_id` / `quote_of_id` → `ON DELETE SET NULL` |
 | `polls`, `poll_options`, `poll_votes` | Polls | one vote per user per poll — `UNIQUE (user_id, poll_id)` |
 | `post_likes`, `reposts`, `bookmarks` | Interactions | `UNIQUE (user_id, post_id)` |
 | `follows`, `blocks`, `mutes` | Relations between users | `UNIQUE (user_id, target_id)` |
 | `notifications` | Activity feed | indexed by recipient and date |
 
-Counters are never stored — they are calculated from the interaction tables, so they can't drift out of sync. All tables use `utf8mb4`, so Arabic text and emoji work everywhere. Three support tables complete the schema: `login_attempts` (brute-force protection), `sessions` (logins are stored in MySQL, so they work across servers) and `media` (uploaded images are stored in MySQL and served from `/media/{key}` with long-lived caching). The full schema is in [`database/schema.sql`](database/schema.sql).
+Databases created by an older version are upgraded automatically: the installer adds the `role`, `suspended` and `edited_at` columns when they are missing. Counters are never stored — they are calculated from the interaction tables, so they can't drift out of sync. All tables use `utf8mb4`, so Arabic text and emoji work everywhere. Three support tables complete the schema: `login_attempts` (brute-force protection), `sessions` (logins are stored in MySQL, so they work across servers) and `media` (uploaded images are stored in MySQL and served from `/media/{key}` with long-lived caching). The full schema is in [`database/schema.sql`](database/schema.sql).
 
 ---
 
@@ -348,13 +394,21 @@ All endpoints live under `api/index.php?r=<route>` and return JSON. Write reques
 | POST | `/posts/{id}/like` · `/repost` · `/bookmark` | Toggle an interaction | Signed in |
 | POST | `/posts/{id}/vote` | Vote in a poll (`option`) | Signed in |
 | POST | `/posts/{id}/pin` | Pin / unpin on your profile | Author |
-| POST | `/posts/{id}/delete` | Delete a post | Author |
+| POST | `/posts/{id}/update` | Edit the text of a post (`text`) | Author |
+| POST | `/posts/{id}/delete` | Delete a post | Author, moderator, admin |
 | POST | `/users/{id}/follow` · `/unfollow` | Follow or unfollow | Signed in |
 | POST | `/users/{id}/remove-follower` | Remove a follower | Signed in |
 | POST | `/users/{id}/block` · `/unblock` | Block or unblock | Signed in |
 | POST | `/users/{id}/mute` · `/unmute` | Mute or unmute | Signed in |
 | POST | `/profile` | Update name, bio, location, website, colour or photo | Signed in |
+| POST | `/profile/avatar` | Upload a profile photo (`multipart/form-data`, field `avatar`) | Signed in |
 | POST | `/notifications/read` | Mark all notifications as read | Signed in |
+| GET | `/admin/overview` | Statistics, all accounts (with emails) and the latest posts | Moderator, admin |
+| POST | `/admin/users/{id}/suspend` · `/unsuspend` | Suspend or restore an account | Moderator, admin |
+| POST | `/admin/users/{id}/role` | Change a role (`role`: `user`, `moderator`, `admin`) | Admin |
+| POST | `/admin/users/{id}/delete` | Delete an account | Admin |
+
+Staff can only manage accounts with a **lower** role than their own, and never their own account.
 
 ---
 
@@ -397,14 +451,14 @@ Then open **http://localhost:8000** (MySQL must be running).
 
 All demo accounts use the password **`123456`**.
 
-| Username | Description |
-|---|---|
-| `nour_draws` | Illustrator — has a followers-only post |
-| `kareem_dev` | Developer |
-| `salma_eats` | Food lover — has a poll |
-| `hamada_fc` | Football fan |
-| `mariam_reads` | Book lover |
-| `baqollak` | Official verified account |
+| Username | Role | Description |
+|---|---|---|
+| `baqollak` | **Admin** | Official verified account — full dashboard access |
+| `kareem_dev` | **Moderator** | Developer — can remove posts and suspend users |
+| `nour_draws` | User | Illustrator — has a followers-only post |
+| `salma_eats` | User | Food lover — has a poll |
+| `hamada_fc` | User | Football fan |
+| `mariam_reads` | User | Book lover |
 
 ---
 
@@ -471,7 +525,8 @@ To create the tables manually instead, import [`database/schema.sql`](database/s
 - **Brute-force protection** — after 5 wrong passwords for the same account from the same device, login is paused for 15 minutes.
 - **Security headers** — Content-Security-Policy, `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy` (in `.htaccess` and `router.php`).
 - **Efficient live updates** — `/state` uses ETags, so when nothing changed the server answers `304` with an empty body.
-- **Authorisation on the server** — followers-only posts, blocks, ownership (delete/pin), one vote per poll and "no reposting followers-only posts" are all enforced in the PHP services, not only in the UI.
+- **Authorisation on the server** — followers-only posts, blocks, ownership (edit/delete/pin), one vote per poll and "no reposting followers-only posts" are all enforced in the PHP services, not only in the UI.
+- **Role-based access control** — admin routes declare the permission they need in `routes.php`; the router refuses the request (`401`/`403`) before the controller runs, and `AuthorizationService` adds the "lower role only, never yourself" rule.
 - **Uploads** — images are decoded and verified with `getimagesizefromstring()`, size-limited, and stored in MySQL under a random 128-bit key — nothing user-supplied is ever written to disk.
 - **Private folders** — `app/`, `database/` and `tests/` are blocked from the web (`.htaccess` on Apache, `router.php` on the built-in server, `vercel.json` on Vercel).
 
@@ -483,8 +538,8 @@ The project ships with two automated test suites that use only Node.js (20+) —
 
 | Suite | What it checks | Count |
 |---|---|---|
-| `tests/api.test.mjs` | Every API endpoint with real accounts: sign-up/login rules, posting limits, likes, reposts, quotes, replies, counters, notifications, followers-only visibility, follow/mute/block/remove-follower, polls, uploads, profile, password change, account deletion, CSRF, brute-force lock, SQL-injection attempts, ETag/304, private files | 42 |
-| `tests/e2e.test.mjs` | A real headless Chrome/Edge: every page on 5 screen sizes (360 → 1920 px) as guest and signed in — no sideways scrolling, no JavaScript errors, no inputs that trigger iPhone zoom — plus login, posting, liking, bottom-sheet menus, full-screen composer, dark mode, sign-up and account deletion through the UI | 17 |
+| `tests/api.test.mjs` | Every API endpoint with real accounts: sign-up/login rules, posting limits, likes, reposts, quotes, replies, counters, notifications, followers-only visibility, follow/mute/block/remove-follower, polls, uploads (JSON and multipart), profile, password change, account deletion, post editing, roles and permissions, suspension, moderation, CSRF, brute-force lock, SQL-injection attempts, ETag/304, private files | 57 |
+| `tests/e2e.test.mjs` | A real headless Chrome/Edge: every page on 5 screen sizes (360 → 1920 px) as guest and signed in — no sideways scrolling, no JavaScript errors, no inputs that trigger iPhone zoom — plus login, posting, liking, bottom-sheet menus, full-screen composer, dark mode, editing a post, the admin dashboard on every screen size, sign-up and account deletion through the UI | 20 |
 
 Start the app (MySQL + PHP) and run:
 

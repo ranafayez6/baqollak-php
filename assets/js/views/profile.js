@@ -1,7 +1,7 @@
 import * as S from '../core/api.js';
 import { I } from '../lib/icons.js';
 import { esc, num, monthYear, richText, avatar } from '../lib/ui.js';
-import { pageHeader, tabs, feedList, plural, notFound, userExists } from '../components/common.js';
+import { pageHeader, tabs, feedList, plural, notFound, userExists, roleBadge } from '../components/common.js';
 import { userRow } from '../components/user-row.js';
 
 function profileButtons(u, vid) {
@@ -60,8 +60,8 @@ export function profileView(r, meU) {
     <section class="profile" style="--vibe:${esc(u.color)}">
       <div class="banner"><span class="b1"></span><span class="b2"></span><span class="b3"></span></div>
       <div class="profile-top">${avatar(u, 'xl', false)}<div class="row">${profileButtons(u, vid)}</div></div>
-      <h1 class="pname-big" dir="auto">${esc(u.name)} ${u.verified ? I.verified : ''}</h1>
-      <div class="phandle">@${esc(u.handle)} ${followsMe ? '<span class="chip">Follows you</span>' : ''} ${S.hasMuted(vid, u.id) ? '<span class="chip warn">Muted</span>' : ''}</div>
+      <h1 class="pname-big" dir="auto">${esc(u.name)} ${u.verified ? I.verified : ''}${roleBadge(u)}</h1>
+      <div class="phandle">@${esc(u.handle)} ${followsMe ? '<span class="chip">Follows you</span>' : ''} ${S.hasMuted(vid, u.id) ? '<span class="chip warn">Muted</span>' : ''} ${u.suspended ? '<span class="chip danger">Suspended</span>' : ''}</div>
       ${u.bio ? `<p class="bio" dir="auto">${richText(u.bio, userExists)}</p>` : ''}
       <div class="meta">
         ${u.location ? `<span dir="auto">${I.location}${esc(u.location)}</span>` : ''}

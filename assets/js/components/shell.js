@@ -13,10 +13,12 @@ const NAV = [
   { key: 'bookmarks', href: '#/bookmarks', icon: I.bookmark, label: 'Bookmarks', private: true },
   { key: 'profile', href: null, icon: I.user, label: 'Profile', mobile: true, private: true },
   { key: 'settings', href: '#/settings', icon: I.settings, label: 'Settings', private: true },
+  { key: 'admin', href: '#/admin', icon: I.shield, label: 'Dashboard', private: true, staff: true },
 ];
 
 function navItem(item, page, meU, unread, mobile) {
   if (item.private && !meU) return '';
+  if (item.staff && !S.can('dashboard.view', meU)) return '';
   if (mobile && !item.mobile) return '';
   const href = item.key === 'profile' ? `#/u/${meU.handle}` : item.href;
   const myProfile = item.key === 'profile' && page === 'u' && route().parts[1]?.toLowerCase() === meU.handleLower;

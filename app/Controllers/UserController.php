@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\HttpException;
 use App\Core\Request;
 use App\Services\ProfileService;
 use App\Services\RelationService;
@@ -49,6 +50,13 @@ final class UserController extends BaseController
     public function unmute(Request $request, int $id): array
     {
         (new RelationService())->unmute($this->user(), $id);
+        return $this->state();
+    }
+
+    public function uploadAvatar(Request $request): array
+    {
+        $file = $request->file('avatar') ?? throw HttpException::badRequest('Choose a photo to upload.');
+        (new ProfileService())->uploadAvatar($this->user(), $file);
         return $this->state();
     }
 

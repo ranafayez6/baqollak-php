@@ -32,6 +32,30 @@ final class UploadService
         if ($bytes === false || $bytes === '') {
             throw HttpException::badRequest("Couldn't read that image.");
         }
+        return $this->storeBytes($bytes);
+    }
+
+    public function storeUploadedFile(array $file): string
+    {
+        $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+            throw HttpException::badRequest('That image is too big — try a smaller one.');
+        }
+        if ($error !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name'])) {
+            throw HttpException::badRequest('The upload failed. Please try again.');
+        }
+        if ((int) $file['size'] > (int) App::config('max_image_bytes')) {
+            throw HttpException::badRequest('That image is too big — try a smaller one.');
+        }
+        $bytes = file_get_contents((string) $file['tmp_name']);
+        if ($bytes === false || $bytes === '') {
+            throw HttpException::badRequest("Couldn't read that image.");
+        }
+        return $this->storeBytes($bytes);
+    }
+
+    private function storeBytes(string $bytes): string
+    {
         if (strlen($bytes) > (int) App::config('max_image_bytes')) {
             throw HttpException::badRequest('That image is too big — try a smaller one.');
         }

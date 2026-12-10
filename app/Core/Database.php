@@ -4,22 +4,46 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use LogicException;
 use PDO;
 use PDOException;
 
 final class Database
 {
-    private static ?PDO $pdo = null;
+    private static ?self $instance = null;
+
+    private PDO $pdo;
+
+    private function __construct()
+    {
+        $this->pdo = self::connect();
+        if (App::config('auto_install')) {
+            (new Installer($this->pdo))->ensureInstalled();
+        }
+    }
+
+    public static function getInstance(): self
+    {
+        return self::$instance ??= new self();
+    }
 
     public static function connection(): PDO
     {
-        if (self::$pdo === null) {
-            self::$pdo = self::connect();
-            if (App::config('auto_install')) {
-                (new Installer(self::$pdo))->ensureInstalled();
-            }
-        }
-        return self::$pdo;
+        return self::getInstance()->getConnection();
+    }
+
+    public function getConnection(): PDO
+    {
+        return $this->pdo;
+    }
+
+    private function __clone()
+    {
+    }
+
+    public function __wakeup(): void
+    {
+        throw new LogicException('The database connection is a singleton and cannot be unserialized.');
     }
 
     private static function connect(): PDO

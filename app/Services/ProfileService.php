@@ -44,6 +44,13 @@ final class ProfileService
         $this->users->updateProfile($user->getId(), $name, $bio, $location, $website, $color);
     }
 
+    public function uploadAvatar(User $user, array $file): void
+    {
+        $old = $user->getAvatarPath();
+        $this->users->setAvatar($user->getId(), $this->uploads->storeUploadedFile($file));
+        $this->uploads->delete($old);
+    }
+
     private function updateAvatar(User $user, mixed $avatar): void
     {
         $old = $user->getAvatarPath();

@@ -39,6 +39,8 @@ export const I = {
   userMinus: s('<circle cx="10" cy="8" r="4"/><path d="M3 21c1-4 3.5-6 7-6 1.5 0 3 .4 4 1M15 17h6"/>'),
   at: s('<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>'),
   sparkle: s('<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>'),
+  shield: s('<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>'),
+  chart: s('<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/>'),
   check: s('<path d="m5 12 5 5 9-10"/>'),
   verified: `<svg viewBox="0 0 24 24" aria-label="Verified" class="verified"><path d="M12 2l2.4 2.1 3.2-.3.9 3.1 2.8 1.6-1 3 1 3-2.8 1.6-.9 3.1-3.2-.3L12 22l-2.4-2.1-3.2.3-.9-3.1-2.8-1.6 1-3-1-3 2.8-1.6.9-3.1 3.2.3z" fill="var(--grape)" stroke="var(--line)" stroke-width="1.5"/><path d="m8 12 3 3 5-6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };

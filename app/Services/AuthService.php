@@ -62,6 +62,9 @@ final class AuthService
             throw HttpException::badRequest('Wrong username/email or password.');
         }
         $throttle->succeed();
+        if ($user->isSuspended()) {
+            throw HttpException::forbidden('This account has been suspended by the moderators.');
+        }
         Session::login($user->getId());
         return $user;
     }
@@ -105,7 +108,8 @@ final class AuthService
         }
         if ($this->cached === null || $this->cached->getId() !== $id) {
             $this->cached = $this->users->find($id);
-            if ($this->cached === null) {
+            if ($this->cached === null || $this->cached->isSuspended()) {
+                $this->cached = null;
                 Session::logout();
             }
         }

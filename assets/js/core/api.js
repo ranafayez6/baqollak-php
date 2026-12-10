@@ -79,6 +79,15 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 export const meId = () => (uid && db.users[uid] ? uid : null);
 export const me = () => db.users[meId()] || null;
 export const signedInNoProfile = () => false;
+
+export const ROLE_PERMISSIONS = {
+  user: [],
+  moderator: ['dashboard.view', 'posts.moderate', 'users.suspend'],
+  admin: ['dashboard.view', 'posts.moderate', 'users.suspend', 'users.roles', 'users.delete'],
+};
+export const ROLE_RANK = { user: 1, moderator: 2, admin: 3 };
+export const can = (permission, u = me()) => !!u && !u.suspended && (ROLE_PERMISSIONS[u.role] || []).includes(permission);
+export const outranks = (a, b) => !!a && !!b && (ROLE_RANK[a.role] || 0) > (ROLE_RANK[b.role] || 0);
 export const authEmail = () => email;
 
 export async function signup({ name, handle, email: mail, password }) {
@@ -103,6 +112,28 @@ export const allUsers = () => Object.values(db.users);
 
 export function updateProfile(patch) {
   return call('/profile', patch);
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [head, body] = dataUrl.split(',');
+  const bytes = atob(body);
+  const out = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) out[i] = bytes.charCodeAt(i);
+  return new Blob([out], { type: head.match(/:(.*?);/)[1] });
+}
+
+export async function uploadAvatar(dataUrl) {
+  const form = new FormData();
+  form.append('avatar', dataUrlToBlob(dataUrl), 'avatar.jpg');
+  let res;
+  try {
+    res = await fetch(API + '/profile/avatar', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf }, body: form });
+  } catch {
+    throw new Error("You're offline. Check your connection.");
+  }
+  const data = await parse(res);
+  if (data?.state) apply(data.state);
+  return data;
 }
 
 export const isFollowing = (a, b) => !!a && (db.users[a]?.following || []).includes(b);
@@ -142,6 +173,12 @@ export async function createPost({ text = '', image = null, audience = 'public',
   if ([...text].length > MAX_LEN) throw new Error('Over 280 characters');
   const data = await call('/posts', { text, image, audience, replyTo, quoteOf, poll });
   return db.posts[data.id] || { id: data.id, replyTo };
+}
+
+export async function editPost(id, text) {
+  text = text.trim();
+  if ([...text].length > MAX_LEN) throw new Error('Over 280 characters');
+  await call(`/posts/${id}/update`, { text });
 }
 
 export function deletePost(id) {
@@ -283,4 +320,43 @@ export function markAllRead() {
   if (!db.notifications.some(n => !n.read)) return;
   db.notifications.forEach(n => (n.read = true));
   write(call('/notifications/read'));
+}
+
+let overview = null;
+let overviewAt = 0;
+let overviewLoading = false;
+const OVERVIEW_TTL = 15000;
+
+export const adminOverview = () => overview;
+
+export async function loadOverview() {
+  overviewLoading = true;
+  try {
+    const res = await fetch(API + '/admin/overview', { credentials: 'same-origin', cache: 'no-cache' });
+    overview = (await parse(res)).overview;
+    overviewAt = Date.now();
+    emit();
+  } finally {
+    overviewLoading = false;
+  }
+}
+
+export function ensureOverview() {
+  if (!overviewLoading && Date.now() - overviewAt > OVERVIEW_TTL) loadOverview().catch(e => errorFn(e));
+}
+
+async function adminCall(path, body) {
+  const data = await call(path, body);
+  if (data?.overview) { overview = data.overview; overviewAt = Date.now(); }
+  emit();
+  return data;
+}
+
+export const setRole = (id, role) => adminCall(`/admin/users/${id}/role`, { role });
+export const suspendUser = id => adminCall(`/admin/users/${id}/suspend`);
+export const unsuspendUser = id => adminCall(`/admin/users/${id}/unsuspend`);
+export const adminDeleteUser = id => adminCall(`/admin/users/${id}/delete`);
+export async function moderatePost(id) {
+  await call(`/posts/${id}/delete`);
+  await loadOverview();
 }

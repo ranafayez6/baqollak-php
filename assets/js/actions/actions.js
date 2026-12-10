@@ -3,7 +3,7 @@ import { route, go, render, refresh, startGuestBrowsing, stopGuestBrowsing } fro
 import { setTheme } from '../core/theme.js';
 import { promptInstall } from '../core/pwa.js';
 import { I } from '../lib/icons.js';
-import { $$, toast, openModal, closeModal, confirmBox, menu } from '../lib/ui.js';
+import { $$, esc, toast, openModal, closeModal, confirmBox, menu } from '../lib/ui.js';
 import { updatePostButtons } from '../components/post-card.js';
 import { openComposer, requireLogin, updateComposer, clearComposerImage } from '../components/composer.js';
 
@@ -53,11 +53,35 @@ function userMenuItems(u) {
   return items;
 }
 
+function openEditPost(pid) {
+  const p = S.getPost(pid);
+  openModal(`<div class="confirm edit-post">
+    <h3>${I.pen} Edit post</h3>
+    <form data-form="editPost" data-id="${p.id}" class="stack" novalidate>
+      <label class="field"><span class="sr-only">Post text</span><textarea name="text" rows="5" dir="auto" data-edit-text>${esc(p.text)}</textarea></label>
+      <p class="form-err" role="alert"></p>
+      <div class="row-end"><small class="muted edit-count" aria-live="polite">${S.MAX_LEN - [...p.text].length} characters left</small>
+        <button type="button" class="btn btn-ghost" data-act="closeModal">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save</button></div>
+    </form>
+  </div>`);
+}
+
+async function moderatePost(pid, afterDelete) {
+  if (!await confirmBox({ title: 'Remove this post?', body: 'You are removing someone else’s post as a moderator. It will disappear for everyone.', ok: 'Remove', danger: true })) return;
+  try {
+    await S.moderatePost(pid);
+    toast('Post removed 🛡️');
+    afterDelete?.();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
 function postMenuItems(pid) {
   const p = S.getPost(pid);
   const vid = S.meId();
   const items = [{ icon: I.link, label: 'Copy link', fn: () => copyLink(postURL(pid)) }];
   if (vid && vid === p.author) {
+    items.push({ icon: I.pen, label: 'Edit post', fn: () => openEditPost(pid) });
     if (!p.replyTo) {
       items.unshift({
         icon: I.pin,
@@ -76,6 +100,14 @@ function postMenuItems(pid) {
     });
   } else if (vid) {
     items.push(...userMenuItems(S.getUser(p.author)));
+    if (S.can('posts.moderate')) {
+      items.push({
+        icon: I.shield, label: 'Remove post (moderator)', danger: true, fn: () => moderatePost(pid, () => {
+          const r = route();
+          if (r.parts[0] === 'post' && r.parts[1] === pid) go('#/home'); else refresh();
+        }),
+      });
+    }
   }
   return items;
 }
@@ -163,7 +195,23 @@ export const ACTIONS = {
     { icon: I.user, label: 'Profile', fn: () => go('#/u/' + S.me().handle) },
     { icon: I.bookmark, label: 'Bookmarks', fn: () => go('#/bookmarks') },
     { icon: I.settings, label: 'Settings', fn: () => go('#/settings') },
+    ...(S.can('dashboard.view') ? [{ icon: I.shield, label: 'Dashboard', fn: () => go('#/admin') }] : []),
     { icon: I.logout, label: `Log out @${S.me().handle}`, danger: true, fn: logout },
   ]),
   guest: () => { startGuestBrowsing(); go('#/home'); render(); },
+  adminSuspend: async el => {
+    const u = S.getUser(el.dataset.uid);
+    if (!await confirmBox({ title: `Suspend @${u.handle}?`, body: 'They will be signed out, can’t log in, and their posts will be hidden until you restore the account.', ok: 'Suspend', danger: true })) return;
+    S.suspendUser(u.id).then(() => toast(`@${u.handle} suspended`)).catch(e => toast(e.message, 'err'));
+  },
+  adminUnsuspend: el => {
+    const u = S.getUser(el.dataset.uid);
+    S.unsuspendUser(u.id).then(() => toast(`@${u.handle} restored ✅`, 'ok')).catch(e => toast(e.message, 'err'));
+  },
+  adminDeleteUser: async el => {
+    const u = S.getUser(el.dataset.uid);
+    if (!await confirmBox({ title: `Delete @${u.handle}?`, body: 'This permanently deletes the account with all of its posts, likes and followers. It can’t be undone.', ok: 'Delete account', danger: true })) return;
+    S.adminDeleteUser(u.id).then(() => toast('Account deleted 🗑️')).catch(e => toast(e.message, 'err'));
+  },
+  adminDeletePost: el => moderatePost(el.dataset.id, () => refresh()),
 };

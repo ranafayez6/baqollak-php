@@ -41,6 +41,18 @@ export class ApiClient {
     return this.request(path, body, options);
   }
 
+  async upload(path, field, blob, filename) {
+    const form = new FormData();
+    form.append(field, blob, filename);
+    const res = await fetch(API_URL + path, { method: 'POST', headers: { Cookie: this.cookie, 'X-CSRF-Token': this.csrf }, body: form });
+    const data = await res.json().catch(() => ({}));
+    if (data.state) {
+      this.state = data.state;
+      this.csrf = data.state.csrf;
+    }
+    return { status: res.status, data };
+  }
+
   async login(login, password = DEMO_PASSWORD) {
     if (!this.csrf) await this.load();
     return this.post('/auth/login', { login, password });

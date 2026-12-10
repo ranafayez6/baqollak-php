@@ -23,6 +23,7 @@ final class PostService
         private readonly PrivacyService $privacy = new PrivacyService(),
         private readonly NotificationService $notifications = new NotificationService(),
         private readonly UploadService $uploads = new UploadService(),
+        private readonly AuthorizationService $gate = new AuthorizationService(),
     ) {
     }
 
@@ -72,10 +73,29 @@ final class PostService
         return $id;
     }
 
+    public function update(User $user, int $postId, string $text): void
+    {
+        $post = $this->posts->find($postId) ?? throw HttpException::notFound('This post doesn’t exist.');
+        if (!$this->gate->canEditPost($user, $post)) {
+            throw HttpException::forbidden('You can only edit your own posts.');
+        }
+        $text = trim($text);
+        if (mb_strlen($text) > Post::MAX_LENGTH) {
+            throw HttpException::badRequest('Posts can be up to ' . Post::MAX_LENGTH . ' characters.');
+        }
+        $hasPoll = $this->polls->forPosts([$postId]) !== [];
+        if ($text === '' && $post->getImagePath() === null && !$post->isQuote() && !$hasPoll) {
+            throw HttpException::badRequest('Your post is empty!');
+        }
+        if ($text !== $post->getText()) {
+            $this->posts->updateText($postId, $text);
+        }
+    }
+
     public function delete(User $user, int $postId): void
     {
         $post = $this->posts->find($postId) ?? throw HttpException::notFound('This post doesn’t exist.');
-        if (!$post->isWrittenBy($user)) {
+        if (!$this->gate->canDeletePost($user, $post)) {
             throw HttpException::forbidden('You can only delete your own posts.');
         }
         $this->posts->delete($postId);

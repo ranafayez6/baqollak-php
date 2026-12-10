@@ -331,3 +331,153 @@ describe('Profile and account', () => {
     assert.equal((await new ApiClient().login(testerHandle, 'newpass1')).status, 422);
   });
 });
+
+describe('Editing posts (CRUD update)', () => {
+  const author = new ApiClient();
+  const other = new ApiClient();
+  let postId;
+
+  before(async () => {
+    await author.signup(uniqueName('ed'));
+    await other.signup(uniqueName('eo'));
+    const res = await author.post('/posts', { text: 'first draft' });
+    postId = res.data.id;
+  });
+
+  it('lets the author edit the text and marks the post as edited', async () => {
+    const res = await author.post(`/posts/${postId}/update`, { text: 'final version ✏️' });
+    assert.equal(res.status, 200);
+    const post = author.post_(postId);
+    assert.equal(post.text, 'final version ✏️');
+    assert.ok(post.editedAt >= post.createdAt);
+  });
+
+  it('refuses edits from anyone else', async () => {
+    await other.load();
+    const res = await other.post(`/posts/${postId}/update`, { text: 'hacked' });
+    assert.equal(res.status, 403);
+  });
+
+  it('validates the new text', async () => {
+    assert.equal((await author.post(`/posts/${postId}/update`, { text: 'x'.repeat(281) })).status, 422);
+    assert.equal((await author.post(`/posts/${postId}/update`, { text: '   ' })).status, 422);
+  });
+
+  it('returns 404 for a missing post', async () => {
+    assert.equal((await author.post('/posts/99999999/update', { text: 'nothing' })).status, 404);
+  });
+});
+
+describe('Roles and authorization', () => {
+  const admin = new ApiClient();
+  const moderator = new ApiClient();
+  const member = new ApiClient();
+  const target = new ApiClient();
+  let targetHandle;
+
+  before(async () => {
+    await admin.login('baqollak');
+    await moderator.login('kareem_dev');
+    await member.signup(uniqueName('rm'));
+    targetHandle = uniqueName('rt');
+    await target.signup(targetHandle);
+    await admin.load();
+  });
+
+  it('exposes each account role in the state', () => {
+    assert.equal(admin.user('baqollak').role, 'admin');
+    assert.equal(admin.user('kareem_dev').role, 'moderator');
+    assert.equal(admin.user(targetHandle).role, 'user');
+  });
+
+  it('blocks the dashboard for guests and regular users', async () => {
+    assert.equal((await new ApiClient().request('/admin/overview')).status, 401);
+    assert.equal((await member.request('/admin/overview')).status, 403);
+  });
+
+  it('opens the dashboard for moderators and admins', async () => {
+    const res = await admin.request('/admin/overview');
+    assert.equal(res.status, 200);
+    assert.ok(res.data.overview.stats.users > 0);
+    assert.ok(res.data.overview.users.some(u => u.email));
+    assert.equal((await moderator.request('/admin/overview')).status, 200);
+  });
+
+  it('only admins can change roles', async () => {
+    const id = admin.user(targetHandle).id;
+    assert.equal((await moderator.post(`/admin/users/${id}/role`, { role: 'moderator' })).status, 403);
+    assert.equal((await member.post(`/admin/users/${id}/role`, { role: 'admin' })).status, 403);
+    const res = await admin.post(`/admin/users/${id}/role`, { role: 'moderator' });
+    assert.equal(res.status, 200);
+    assert.equal(admin.user(targetHandle).role, 'moderator');
+    assert.equal((await admin.post(`/admin/users/${id}/role`, { role: 'king' })).status, 422);
+    await admin.post(`/admin/users/${id}/role`, { role: 'user' });
+  });
+
+  it('does not let anyone manage themselves or a higher role', async () => {
+    assert.equal((await admin.post(`/admin/users/${admin.me}/role`, { role: 'user' })).status, 403);
+    assert.equal((await moderator.post(`/admin/users/${admin.me}/suspend`)).status, 403);
+  });
+
+  it('suspends an account: it is signed out, cannot log in and its posts are hidden', async () => {
+    const text = `post before suspension ${targetHandle}`;
+    await target.post('/posts', { text });
+    const id = admin.user(targetHandle).id;
+    assert.equal((await moderator.post(`/admin/users/${id}/suspend`)).status, 200);
+    await target.load();
+    assert.equal(target.me, null);
+    const relogin = await new ApiClient().login(targetHandle, 'secret12');
+    assert.equal(relogin.status, 403);
+    await member.load();
+    assert.ok(!member.findPost(text));
+    assert.equal((await moderator.post(`/admin/users/${id}/unsuspend`)).status, 200);
+    assert.equal((await target.login(targetHandle, 'secret12')).status, 200);
+  });
+
+  it('moderators can delete any post, regular users cannot', async () => {
+    const created = await target.post('/posts', { text: 'breaks the rules' });
+    const id = created.data.id;
+    assert.equal((await member.post(`/posts/${id}/delete`)).status, 403);
+    assert.equal((await moderator.post(`/posts/${id}/delete`)).status, 200);
+    assert.ok(!moderator.post_(id));
+  });
+
+  it('only admins can delete accounts', async () => {
+    const victim = new ApiClient();
+    const handle = uniqueName('rv');
+    await victim.signup(handle);
+    await admin.load();
+    const id = admin.user(handle).id;
+    assert.equal((await moderator.post(`/admin/users/${id}/delete`)).status, 403);
+    assert.equal((await admin.post(`/admin/users/${id}/delete`)).status, 200);
+    assert.ok(!admin.user(handle));
+  });
+});
+
+describe('File upload (multipart/form-data)', () => {
+  const client = new ApiClient();
+  const png = () => new Blob([Buffer.from(PNG_1PX.split(',')[1], 'base64')], { type: 'image/png' });
+
+  before(async () => {
+    await client.signup(uniqueName('up'));
+  });
+
+  it('uploads a profile photo as a real file', async () => {
+    const res = await client.upload('/profile/avatar', 'avatar', png(), 'me.png');
+    assert.equal(res.status, 200);
+    const avatar = client.user(client.state.users.find(u => u.id === client.me).handle).avatar;
+    assert.ok(avatar);
+    const image = await fetch(BASE_URL + avatar);
+    assert.equal(image.headers.get('content-type'), 'image/png');
+  });
+
+  it('rejects files that are not images', async () => {
+    const res = await client.upload('/profile/avatar', 'avatar', new Blob(['<?php echo 1;'], { type: 'image/png' }), 'evil.php');
+    assert.equal(res.status, 422);
+  });
+
+  it('requires a file', async () => {
+    const res = await client.post('/profile/avatar', {});
+    assert.equal(res.status, 422);
+  });
+});

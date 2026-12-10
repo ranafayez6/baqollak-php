@@ -23,6 +23,12 @@ final class PostController extends BaseController
         return $this->state(['id' => (string) $id]);
     }
 
+    public function update(Request $request, int $id): array
+    {
+        (new PostService())->update($this->user(), $id, (string) $request->input('text', ''));
+        return $this->state();
+    }
+
     public function delete(Request $request, int $id): array
     {
         (new PostService())->delete($this->user(), $id);

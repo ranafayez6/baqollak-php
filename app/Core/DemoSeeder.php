@@ -33,6 +33,8 @@ final class DemoSeeder
 
             $welcome = $this->post($official, 2880, "Welcome to بقولك ايه 👋 Say what's on your mind in 280 characters. Introduce yourself with #first_post");
             $this->db->prepare('UPDATE users SET pinned_post_id = ? WHERE id = ?')->execute([$welcome, $official]);
+            $this->db->prepare("UPDATE users SET role = 'admin' WHERE id = ?")->execute([$official]);
+            $this->db->prepare("UPDATE users SET role = 'moderator' WHERE id = ?")->execute([$kareem]);
             $drawing = $this->post($nour, 35, 'Drew a guy sleeping on the metro holding his newspaper upside down 😂 #art #cairo_metro');
             $bug = $this->post($kareem, 70, 'Why does the code only work on my machine? 🤡 #coding');
             $football = $this->post($hamada, 300, "Tonight's match is going to be fire 🔥 #football");

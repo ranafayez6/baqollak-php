@@ -24,6 +24,7 @@ final class PostRepository extends BaseRepository
                   AND NOT EXISTS (SELECT 1 FROM blocks b
                                   WHERE (b.user_id = p.author_id AND b.target_id = :viewer3)
                                      OR (b.user_id = :viewer4 AND b.target_id = p.author_id))
+                  AND NOT EXISTS (SELECT 1 FROM users su WHERE su.id = p.author_id AND su.suspended = 1)
                 ORDER BY p.created_at DESC, p.id DESC
                 LIMIT ' . max(1, $limit);
         $rows = $this->rows($sql, ['viewer1' => $viewerId, 'viewer2' => $viewerId, 'viewer3' => $viewerId, 'viewer4' => $viewerId]);
@@ -38,6 +39,25 @@ final class PostRepository extends BaseRepository
             [$authorId, $text, $imagePath, $audience->value, $replyTo, $quoteOf, (int) ($replyTo !== null), (int) ($quoteOf !== null)]
         );
         return $this->lastId();
+    }
+
+    public function updateText(int $id, string $text): void
+    {
+        $this->run('UPDATE posts SET text = ?, edited_at = UTC_TIMESTAMP() WHERE id = ?', [$text, $id]);
+    }
+
+    public function latest(int $limit = 60): array
+    {
+        $rows = $this->rows(
+            'SELECT p.*, u.name AS author_name, u.username AS author_username
+             FROM posts p JOIN users u ON u.id = p.author_id
+             ORDER BY p.created_at DESC, p.id DESC
+             LIMIT ' . max(1, $limit)
+        );
+        return array_map(fn (array $r) => Post::fromRow($r)->toArray() + [
+            'authorName' => $r['author_name'],
+            'authorHandle' => $r['author_username'],
+        ], $rows);
     }
 
     public function delete(int $id): void

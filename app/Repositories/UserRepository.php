@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Enums\Role;
 use App\Models\User;
 
 final class UserRepository extends BaseRepository
@@ -68,6 +69,56 @@ final class UserRepository extends BaseRepository
     public function setPinnedPost(int $id, ?int $postId): void
     {
         $this->run('UPDATE users SET pinned_post_id = ? WHERE id = ?', [$postId, $id]);
+    }
+
+    public function setRole(int $id, Role $role): void
+    {
+        $this->run('UPDATE users SET role = ? WHERE id = ?', [$role->value, $id]);
+    }
+
+    public function setSuspended(int $id, bool $suspended): void
+    {
+        $this->run('UPDATE users SET suspended = ? WHERE id = ?', [(int) $suspended, $id]);
+    }
+
+    public function withActivity(): array
+    {
+        $rows = $this->rows(
+            'SELECT u.*,
+                    (SELECT COUNT(*) FROM posts p WHERE p.author_id = u.id) AS post_count,
+                    (SELECT COUNT(*) FROM follows f WHERE f.target_id = u.id) AS follower_count
+             FROM users u
+             ORDER BY FIELD(u.role, \'admin\', \'moderator\', \'user\'), u.created_at DESC'
+        );
+        return array_map(fn (array $r) => User::fromRow($r)->toArray() + [
+            'email' => $r['email'],
+            'postCount' => (int) $r['post_count'],
+            'followerCount' => (int) $r['follower_count'],
+        ], $rows);
+    }
+
+    public function stats(): array
+    {
+        $row = $this->row(
+            "SELECT (SELECT COUNT(*) FROM users) AS users,
+                    (SELECT COUNT(*) FROM users WHERE role = 'admin') AS admins,
+                    (SELECT COUNT(*) FROM users WHERE role = 'moderator') AS moderators,
+                    (SELECT COUNT(*) FROM users WHERE suspended = 1) AS suspended,
+                    (SELECT COUNT(*) FROM posts) AS posts,
+                    (SELECT COUNT(*) FROM posts WHERE created_at >= UTC_TIMESTAMP() - INTERVAL 1 DAY) AS posts_today,
+                    (SELECT COUNT(*) FROM post_likes) AS likes,
+                    (SELECT COUNT(*) FROM media) AS uploads"
+        );
+        return [
+            'users' => (int) $row['users'],
+            'admins' => (int) $row['admins'],
+            'moderators' => (int) $row['moderators'],
+            'suspended' => (int) $row['suspended'],
+            'posts' => (int) $row['posts'],
+            'postsToday' => (int) $row['posts_today'],
+            'likes' => (int) $row['likes'],
+            'uploads' => (int) $row['uploads'],
+        ];
     }
 
     public function updatePassword(int $id, string $passwordHash): void

@@ -12,6 +12,7 @@ final class Request
         private readonly array $body,
         private readonly array $query,
         private readonly ?string $csrf,
+        private readonly array $files = [],
     ) {
     }
 
@@ -38,6 +39,7 @@ final class Request
             $body,
             $query,
             $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null,
+            $_FILES,
         );
     }
 
@@ -55,6 +57,12 @@ final class Request
     {
         $value = $this->input($key, $default);
         return is_scalar($value) ? trim((string) $value) : $default;
+    }
+
+    public function file(string $key): ?array
+    {
+        $file = $this->files[$key] ?? null;
+        return is_array($file) && isset($file['tmp_name'], $file['error']) && !is_array($file['tmp_name']) ? $file : null;
     }
 
     public function query(string $key, mixed $default = null): mixed

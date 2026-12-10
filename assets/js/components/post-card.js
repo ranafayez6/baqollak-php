@@ -1,7 +1,7 @@
 import * as S from '../core/api.js';
 import { I } from '../lib/icons.js';
 import { $$, esc, num, timeAgo, fullDate, richText, avatar } from '../lib/ui.js';
-import { plural, userExists } from './common.js';
+import { plural, userExists, roleBadge } from './common.js';
 
 const seen = new Set();
 export const markSeen = id => seen.add(id);
@@ -36,7 +36,7 @@ function actions(p, c, vid) {
 function stats(p, c) {
   const word = (n, one, many) => (n === 1 ? one : many);
   return `
-    <div class="post-time">${fullDate(p.createdAt)}${p.audience === 'followers' ? ` · ${I.lock} Followers only` : ''}</div>
+    <div class="post-time">${fullDate(p.createdAt)}${p.audience === 'followers' ? ` · ${I.lock} Followers only` : ''}${p.editedAt ? ` · ${I.pen} Edited ${fullDate(p.editedAt)}` : ''}</div>
     <div class="post-stats">
       <a href="#/post/${p.id}/reposts"><b>${num(c.reposts)}</b> ${word(c.reposts, 'Repost', 'Reposts')}</a>
       <a href="#/post/${p.id}/quotes"><b>${num(c.quotes)}</b> ${word(c.quotes, 'Quote', 'Quotes')}</a>
@@ -90,9 +90,10 @@ export function postCard(item, meU, opts = {}) {
       <div class="post-av">${avatar(a)}${opts.thread ? '<span class="thread-line"></span>' : ''}</div>
       <div class="post-body">
         <header class="post-head">
-          <a class="pname" href="#/u/${esc(a.handle)}" dir="auto">${esc(a.name)}</a>${a.verified ? I.verified : ''}
+          <a class="pname" href="#/u/${esc(a.handle)}" dir="auto">${esc(a.name)}</a>${a.verified ? I.verified : ''}${roleBadge(a)}
           <span class="phandle">@${esc(a.handle)}</span>
           ${big ? '' : `<span class="dot">·</span><time datetime="${new Date(p.createdAt).toISOString()}" title="${esc(fullDate(p.createdAt))}">${timeAgo(p.createdAt)}</time>`}
+          ${p.editedAt && !big ? `<span class="edited-tag" title="Edited ${esc(fullDate(p.editedAt))}">· edited</span>` : ''}
           ${p.audience === 'followers' ? `<span class="aud-tag" title="Followers only">${I.lock}</span>` : ''}
           <button class="act more" data-act="postMenu" data-id="${p.id}" aria-label="More options">${I.more}</button>
         </header>

@@ -1,4 +1,4 @@
-const VERSION = 'bk-php-v2';
+const VERSION = 'bk-php-v3';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'assets/css/base.css', 'assets/css/layout.css', 'assets/css/components.css', 'assets/css/pages.css', 'assets/css/responsive.css',
@@ -8,7 +8,7 @@ const SHELL = [
   'assets/js/components/common.js', 'assets/js/components/shell.js', 'assets/js/components/post-card.js',
   'assets/js/components/user-row.js', 'assets/js/components/composer.js',
   'assets/js/views/auth.js', 'assets/js/views/home.js', 'assets/js/views/explore.js', 'assets/js/views/notifications.js',
-  'assets/js/views/bookmarks.js', 'assets/js/views/profile.js', 'assets/js/views/post.js', 'assets/js/views/settings.js',
+  'assets/js/views/bookmarks.js', 'assets/js/views/profile.js', 'assets/js/views/post.js', 'assets/js/views/settings.js', 'assets/js/views/admin.js',
   'assets/js/actions/actions.js', 'assets/js/actions/events.js',
   'assets/images/logo.svg', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
 ];

@@ -12,6 +12,12 @@ final class Installer
 {
     private const LOCK = 'baqollak_install';
 
+    private const COLUMNS = [
+        ['users', 'role', "ENUM ('user', 'moderator', 'admin') NOT NULL DEFAULT 'user' AFTER verified"],
+        ['users', 'suspended', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER role'],
+        ['posts', 'edited_at', 'DATETIME NULL AFTER created_at'],
+    ];
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -26,6 +32,7 @@ final class Installer
             if (!$this->tableExists('media')) {
                 $this->runSchema();
             }
+            $this->migrate();
             if ($this->needsSeed()) {
                 (new DemoSeeder($this->db))->run();
             }
@@ -38,7 +45,38 @@ final class Installer
 
     private function isReady(): bool
     {
-        return $this->tableExists('media') && !$this->needsSeed();
+        return $this->tableExists('media') && $this->missingColumns() === [] && !$this->needsSeed();
+    }
+
+    private function missingColumns(): array
+    {
+        $found = [];
+        $rows = $this->db->query(
+            "SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('users', 'posts')"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($rows as $name) {
+            $found[strtolower($name)] = true;
+        }
+        return array_values(array_filter(self::COLUMNS, static fn (array $c): bool => !isset($found[$c[0] . '.' . $c[1]])));
+    }
+
+    private function migrate(): void
+    {
+        foreach ($this->missingColumns() as [$table, $column, $definition]) {
+            try {
+                $this->db->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+            } catch (PDOException $e) {
+                if ((int) ($e->errorInfo[1] ?? 0) !== 1060) {
+                    throw $e;
+                }
+                continue;
+            }
+            if ($column === 'role') {
+                $this->db->exec("UPDATE users SET role = 'admin' WHERE username = 'baqollak'");
+                $this->db->exec("UPDATE users SET role = 'moderator' WHERE username = 'kareem_dev'");
+            }
+        }
     }
 
     private function needsSeed(): bool
